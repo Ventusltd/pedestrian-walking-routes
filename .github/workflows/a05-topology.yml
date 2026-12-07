@@ -1,0 +1,22 @@
+name: A05 inherited topology seam
+on:
+  pull_request:
+  push:
+    branches: [engineering/cc001-a05-pedestrian-topology]
+permissions:
+  contents: read
+jobs:
+  topology:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/gridatlas
+          ref: 928be263157760b6e16e1f45460fe3739b09ceff
+          path: inherited-gridatlas
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test integration/admitted-topology.test.mjs
