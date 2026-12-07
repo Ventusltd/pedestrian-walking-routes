@@ -28,7 +28,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test integration/admitted-topology.test.mjs integration/decoded-rows.test.mjs integration/compact-route.test.mjs
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/gridatlas
+          ref: d74e049e2b162f4363bf4284c7edafb50f48d5f5
+          path: inherited-guidance
+          persist-credentials: false
+      - run: node --test integration/admitted-topology.test.mjs integration/decoded-rows.test.mjs integration/compact-route.test.mjs integration/native-contract.test.mjs
   archived-real-road:
     runs-on: ubuntu-latest
     steps:

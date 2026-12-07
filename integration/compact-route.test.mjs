@@ -81,7 +81,7 @@ test('inconsistent solver cost or edge order cannot be published',()=>{
   assert.equal(prepareAdmittedRoute(request(),wrongChain).reason,'invalid-inherited-edge-chain');
 });
 test('inconsistent inherited maneuver payload cannot leak into native controller',()=>{
-  const bad={...services,junctionInstructions:()=>({status:'candidate',totalMm:100,maneuvers:[{index:1,node:'4',instruction:'Turn left',distanceFromStartMm:20,remainingMm:99}]})};
+  const bad={...services,junctionInstructions:(...args)=>{const r=junctionInstructions(...args);return {...r,maneuvers:[{index:1,node:'4',instruction:'Turn left',distanceFromStartMm:20,remainingMm:99}]};}};
   assert.equal(prepareAdmittedRoute(request(),bad).reason,'inconsistent-inherited-maneuver');
 });
 test('coverage filter retains original directional restrictions',()=>{

@@ -8,6 +8,7 @@ const id=x=>typeof x==='string'&&/^[1-9][0-9]*$/.test(x);
 const safe=x=>Number.isSafeInteger(x)&&x>=0;
 const abort=signal=>signal?.aborted===true;
 const coords=n=>[n.lon,n.lat];
+const validPoint=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.abs(p[0])<=180&&Math.abs(p[1])<=90;
 
 function validateServices(services){
   for(const name of ['buildRoutingGraph','routeCandidate','tileCover','tileIdentity','project','junctionInstructions'])
@@ -111,11 +112,21 @@ function compact(request,services,diagnostic){
     }
     if(at!==request.end||solverMm!==result.distanceMm)return fail('route-endpoint-or-cost-mismatch');
     if(abort(signal))return fail('cancelled');
+    if(!coordinates.every(validPoint))return fail('invalid-route-coordinate');
+    // Recheck the inherited junction distance against the identical segment
+    // rounding convention. Never mix spherical search cost with display cost.
+    const prefixes=[0];
+    for(let i=1;i<coordinates.length;i++){
+      const mm=Math.round(services.maths.distanceKm(...coordinates[i-1],...coordinates[i])*1e6);
+      if(!safe(mm)||mm===0||!safe(prefixes[i-1]+mm))return fail('invalid-display-distance');
+      prefixes.push(prefixes[i-1]+mm);
+    }
     // Keep inherited geodesy as the single DISPLAY distance basis. The
     // inherited solver's cost is retained separately for engineering audit.
     const instruction=services.junctionInstructions(graph,result.edges,services.maths);
     if(instruction.status!=='candidate'||!safe(instruction.totalMm)||instruction.totalMm===0||
       !Array.isArray(instruction.maneuvers))return fail('inherited-maneuver-unavailable',{detail:instruction.reason});
+    if(instruction.totalMm!==prefixes.at(-1))return fail('inconsistent-display-total');
     let prevIndex=0,prevDistance=0;
     const maneuvers=[];
     for(const m of instruction.maneuvers){
@@ -123,7 +134,7 @@ function compact(request,services,diagnostic){
         m.node!==routeNodes[m.index]||!['Turn left','Turn right'].includes(m.instruction)||
         !safe(m.distanceFromStartMm)||m.distanceFromStartMm<=prevDistance||
         m.distanceFromStartMm>=instruction.totalMm||
-        m.remainingMm!==instruction.totalMm-m.distanceFromStartMm)
+        m.distanceFromStartMm!==prefixes[m.index]||m.remainingMm!==instruction.totalMm-m.distanceFromStartMm)
         return fail('inconsistent-inherited-maneuver');
       prevIndex=m.index;prevDistance=m.distanceFromStartMm;
       maneuvers.push({index:m.index,node:m.node,instruction:m.instruction,
@@ -134,6 +145,7 @@ function compact(request,services,diagnostic){
     // decoded Parquet or callbacks remain reachable through the result.
     return {status:diagnostic?'diagnostic-candidate':'candidate',eligible:!diagnostic,
       graphRevision:request.revision,requestId:request.requestId??null,revision:request.navigationRevision??null,
+      coverage:{...stitched.coverage,required:[...stitched.coverage.required],partial:[...stitched.coverage.partial]},
       mode:'walking',objective:'shortest',geometry:{type:'LineString',coordinates},
       distanceMm:instruction.totalMm,solverDistanceMm:solverMm,
       distanceBasis:'inherited-junction-geodesy',maneuvers,
@@ -147,3 +159,29 @@ function compact(request,services,diagnostic){
 // routeAdmitted edge-chain diagnostic. A06 owns session/arrival and leases.
 export function prepareAdmittedRoute(request,services){return compact(request,services,false);}
 export function prepareSampleRoute(request,services){return compact(request,services,true);}
+
+// One explicit boundary conversion for the currently pinned native provider.
+// A06 must supply independently authenticated catalogue provenance; this function
+// does NOT authenticate a catalogue, certify coverage or grant access.
+// Only pass results directly from prepareAdmittedRoute, not remote/cached payloads.
+// Native guidance contract: distanceMm = solver cost, guidanceTotalMm = display.
+export function toNativeGuidance(result,provenance){
+  if(result?.status!=='candidate'||result.eligible!==true||result.coverage?.complete!==true||
+    !Array.isArray(result.coverage.partial)||result.coverage.partial.length!==0||
+    !Array.isArray(result.coverage.required)||result.coverage.required.length===0)
+    return fail(result?.reason??'incomplete-geographic-coverage');
+  const c=result.coverage,p=provenance;
+  if(p?.verified!==true||p.dataset!==c.dataset||p.revision!==c.revision||
+     result.graphRevision!==c.revision||typeof p.attribution!=='string'||
+     !p.attribution.includes('OpenStreetMap')||typeof p.licence!=='string'||!p.licence.trim()||
+     !Array.isArray(p.required)||p.required.length!==c.required.length||
+     new Set(p.required).size!==p.required.length||
+     !c.required.every(k=>p.required.includes(k)))
+    return fail('unverified-route-provenance');
+  if(!safe(result.distanceMm)||result.distanceMm===0||!safe(result.solverDistanceMm)||
+    result.solverDistanceMm===0||result.distanceBasis!=='inherited-junction-geodesy')
+    return fail('invalid-compact-distance');
+  return {...result,distanceMm:result.solverDistanceMm,guidanceTotalMm:result.distanceMm,
+    coverage:{...c,required:[...c.required],partial:[]},
+    source:p.attribution+' · '+p.licence};
+}
