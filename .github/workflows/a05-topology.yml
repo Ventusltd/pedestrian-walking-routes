@@ -16,10 +16,18 @@ jobs:
           ref: 928be263157760b6e16e1f45460fe3739b09ceff
           path: inherited-gridatlas
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/testcode
+          ref: 973ae87adbab348e70325ab35a51e7ff605a59f6
+          path: inherited-testcode
+          persist-credentials: false
+          sparse-checkout: |
+            sandbox/satnav-composed-public-walk/vendor/tools/satnav/regional
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test integration/admitted-topology.test.mjs integration/decoded-rows.test.mjs
+      - run: node --test integration/admitted-topology.test.mjs integration/decoded-rows.test.mjs integration/compact-route.test.mjs
   archived-real-road:
     runs-on: ubuntu-latest
     steps:

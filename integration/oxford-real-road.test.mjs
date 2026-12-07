@@ -4,6 +4,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 import {stitchAdmitted,routeAdmitted,inspectSampleRoute} from './admitted-topology.mjs';
+import {prepareSampleRoute,prepareAdmittedRoute} from './compact-route.mjs';
 import {buildRoutingGraph,routeCandidate} from '../inherited-gridatlas/tools/vedic/snapshot-routing.mjs';
 import {tileCover,tileIdentity} from '../inherited-gridatlas/tools/vedic/regional-core.mjs';
 import * as maths from '../inherited-gridatlas/tools/satnav/vendor/9698781539e549deaa6ecaa4a2b34610c1f9fd29/vendor/grid-distance-maths/src/geodesy.mjs';
@@ -89,6 +90,20 @@ test('same original route across reconstructed real physical partitions',()=>{
 test('withhold a physical tile or mutate revision; diagnostic fails closed',()=>{
   assert.equal(inspectSampleRoute({...request,tiles:tiles.slice(1)},engine).reason,'incomplete-admission');
   assert.equal(inspectSampleRoute({...request,tiles:[{...tiles[0],revision:'different'},...tiles.slice(1)]},engine).reason,'revision-mismatch');
+});
+test('compact inherited real-road result uses one display distance and no graph references',()=>{
+  const plan={...request,grid:{crs,pitch,origin,representation:'diagnostic-complete-way-json'},requestId:79,navigationRevision:2};
+  const services={...engine,tileCover,tileIdentity,junctionInstructions,maths,project:n=>point(n.id)};
+  assert.equal(prepareAdmittedRoute(plan,services).reason,'incomplete-geographic-coverage');
+  const result=prepareSampleRoute(plan,services);
+  assert.equal(result.status,'diagnostic-candidate',result.detail??result.reason);
+  assert.equal(result.eligible,false);
+  assert.equal(result.solverDistanceMm,report.route.distanceMm);
+  assert.equal(result.distanceMm,report.maneuverDistanceMm);
+  assert.deepEqual(result.maneuvers,report.maneuvers);
+  assert.equal(result.geometry.coordinates.length,report.route.edges+1);
+  assert.equal(result.metrics.excludedEdges,0);
+  report.compact={solverDistanceMm:result.solverDistanceMm,displayDistanceMm:result.distanceMm,maneuvers:result.maneuvers.length,geometryPoints:result.geometry.coordinates.length,jsonBytes:Buffer.byteLength(JSON.stringify(result)),eligible:result.eligible};
 });
 test('record exact diagnostic measurements for CI review',()=>{
   writeFileSync('oxford-diagnostic.json',JSON.stringify(report,null,2)+'\n');
