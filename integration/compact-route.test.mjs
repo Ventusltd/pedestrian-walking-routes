@@ -10,7 +10,7 @@ const dataset='roads',revision='fixture';
 const key=(i,j)=>tileIdentity({dataset,revision,...grid,i,j});
 const n=(id,lon,lat=51)=>({id,lon,lat,tags:{}});
 const w=(id,nodes)=>({id,nodes,tags:{highway:'footway'}});
-const a=n('1',-0.1),b=n('2',-0.099),c=n('3',-0.098),d=n('4',-0.1,51.01);
+const a=n('1',-0.1),b=n('2',-0.099),c=n('3',-0.098),d=n('4',-0.099,51.001);
 const xy={'1':[100,100],'2':[2200,100],'3':[400,100],'4':[300,300]};
 const services={tileCover,tileIdentity,buildRoutingGraph,routeCandidate,junctionInstructions,maths,project:n=>xy[n.id]};
 const src={nodes:[a,b,c,d],ways:[w('10',['1','2','3']),w('11',['1','4','3'])],relations:[]};
@@ -90,4 +90,11 @@ test('coverage filter retains original directional restrictions',()=>{
   assert.equal(excluded,4);assert.equal(view.edges.length,4);
   for(const edge of view.edges)assert.ok(edge.from!=='2'&&edge.to!=='2');
   assert.equal(view.turnAllowed('10:1:1','10:2:1'),false);
+});
+
+test('original near-reversal detour remains explicitly unsupported by inherited instructions',()=>{
+  const reversed={...src,nodes:[a,b,c,n('4',-0.1,51.01)]};
+  const result=prepareAdmittedRoute(request([tile(0,0,reversed)]),services);
+  assert.equal(result.reason,'inherited-maneuver-unavailable');
+  assert.equal(result.detail,'unsupported reversal');
 });
