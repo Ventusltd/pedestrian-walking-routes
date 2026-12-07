@@ -8,7 +8,7 @@ const canonical=x=>Array.isArray(x)?'['+x.map(canonical).join(',')+']':
 const fail=(reason,detail={})=>({status:'unavailable',reason,...detail});
 // Required IDs come from the route-planning coverage policy, not the display window.
 // ready/empty is meaningful only after upstream checksum and revision verification.
-export function stitchAdmitted({dataset,revision,required,tiles}){
+export function stitchAdmitted({dataset,revision,required,tiles},{diagnostic=false}={}){
  if(!nonempty(dataset)||!nonempty(revision)||!Array.isArray(required)||!required.length||
     required.some(k=>!nonempty(k))||new Set(required).size!==required.length||!Array.isArray(tiles))
    return fail('invalid-coverage-plan');
@@ -27,6 +27,8 @@ export function stitchAdmitted({dataset,revision,required,tiles}){
      gaps.push({key,state:t.state??'unverified'});
  }
  if(gaps.length)return fail('incomplete-admission',{gaps});
+ const partial=required.filter(key=>admitted.get(key).coverage!=='complete');
+ if(partial.length&&!diagnostic)return fail('incomplete-geographic-coverage',{tiles:partial});
  const maps=Object.fromEntries(types.map(k=>[k,new Map()]));
  for(const key of [...required].sort()){
    const t=admitted.get(key);
@@ -54,15 +56,19 @@ export function stitchAdmitted({dataset,revision,required,tiles}){
    }
  }
  const source=Object.fromEntries(types.map(k=>[k,[...maps[k].values()].sort((a,b)=>a.id.localeCompare(b.id,'en'))]));
- return {status:'ready',source,coverage:{dataset,revision,required:[...required],scope:'admitted partitions only'}};
+ return {status:'ready',source,coverage:{dataset,revision,required:[...required],scope:'admitted partitions only',complete:partial.length===0,partial}};
 }
-export function routeAdmitted(request,{buildRoutingGraph,routeCandidate}){
- const stitched=stitchAdmitted(request);
+function routeInternal(request,{buildRoutingGraph,routeCandidate},diagnostic){
+ const stitched=stitchAdmitted(request,{diagnostic});
  if(stitched.status!=='ready')return stitched;
  if(!id(request.start)||!id(request.end))return fail('invalid-endpoint');
  try{
    const graph=buildRoutingGraph(stitched.source,'walking');
    const result=routeCandidate(graph,request.start,request.end,'shortest');
-   return {...result,coverage:stitched.coverage,scope:'mapped admitted snapshot only; no global optimality or legal access certification'};
+   return {...result,status:diagnostic?(result.status==='candidate'?'diagnostic-candidate':'diagnostic-unavailable'):result.status,coverage:stitched.coverage,scope:diagnostic?'NON-NAVIGABLE historical or partial source diagnostic':'mapped admitted snapshot only; no global optimality or legal access certification'};
  }catch(error){return fail('graph-rejected',{message:String(error.message??error),coverage:stitched.coverage});}
 }
+
+// Diagnostic results cannot be passed to the existing navigation provider as candidates.
+export function inspectSampleRoute(request,engine){return routeInternal(request,engine,true);}
+export function routeAdmitted(request,engine){return routeInternal(request,engine,false);}

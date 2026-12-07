@@ -8,7 +8,7 @@ const w=(id,nodes,tags={highway:'footway'})=>({id,nodes,tags});
 const a=n('1',51,-0.1),b=n('2',51,-0.099),c=n('3',51.001,-0.099);
 const x=w('10',['1','2']),y=w('11',['2','3']);
 const src=(nodes=[],ways=[],relations=[])=>({nodes,ways,relations});
-const tile=(key,source,extra={})=>({key,dataset:'roads',revision:'fixture-v1',state:'ready',verified:true,source,...extra});
+const tile=(key,source,extra={})=>({key,dataset:'roads',revision:'fixture-v1',state:'ready',verified:true,coverage:'complete',source,...extra});
 const A=tile('a',src([a,b],[x])),B=tile('b',src([b,c],[y]));
 const req=(tiles=[A,B],extra={})=>({dataset:'roads',revision:'fixture-v1',required:['a','b'],tiles,start:'1',end:'3',...extra});
 test('seam route equals inherited unpartitioned graph cost and edges',()=>{
