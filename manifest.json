@@ -1,0 +1,44 @@
+{
+  "schema": "ventus.pedestrian-walking-routes.v1",
+  "purpose": "Pedestrian route data for existing GridAtlas SatNav, grid surveys and mapped off-road paths",
+  "status": "source-acquisition-blocked",
+  "inputs": [
+    {
+      "repository": "Ventusltd/roads-local",
+      "url": "https://github.com/Ventusltd/roads-local",
+      "role": "Local road and mapped footpath source; reuse rather than reacquire",
+      "acquisition_run": "https://github.com/Ventusltd/roads-local/actions/runs/47918405567",
+      "status": "failed-source-download"
+    },
+    {
+      "repository": "Ventusltd/roads-national",
+      "url": "https://github.com/Ventusltd/roads-national/blob/946820056b9ebddab80e8515d7f911335e3dde90/manifest.json",
+      "role": "Major-road display data references; routing requires compatible source-node topology"
+    }
+  ],
+  "existing_engine": {
+    "repository": "Ventusltd/gridatlas",
+    "commit": "928be263157760b6e16e1f45460fe3739b09ceff",
+    "topology": "https://github.com/Ventusltd/gridatlas/blob/928be263157760b6e16e1f45460fe3739b09ceff/tools/vedic/road-topology.mjs",
+    "regional_streaming": "https://github.com/Ventusltd/gridatlas/blob/928be263157760b6e16e1f45460fe3739b09ceff/tools/vedic/regional-core.mjs",
+    "interface": "Existing GridAtlas SatNav walking and compass, no new map"
+  },
+  "storage": {
+    "target": "geographically partitioned ZSTD Parquet",
+    "physical_tile_pitch_metres": 2048,
+    "requested_stream_radius_metres": 10000,
+    "partition_policy": "Use existing VEDIC tile identity; preserve source OSM IDs, order, access and restriction tags. Do not assume all tiles fit memory. Reuse existing DuckDB runtime and bounded cache; measure London density before acceptance."
+  },
+  "walking_policy": {
+    "mapped_paths": "Use eligible public or permissive road/footpath topology, respecting access and known barriers. Preserve unclassified access for review.",
+    "off_road": "Use existing compass as explicit bearing-only guidance, not a claim of a mapped route or permission to enter private land.",
+    "non_goals": [
+      "No duplicate national acquisition",
+      "No invented paths",
+      "No new routing engine or UI",
+      "No production change"
+    ]
+  },
+  "licence": "OSM-derived products subject to ODbL 1.0 and attribution; other sources require explicit licence verification",
+  "next": "Complete national source acquisition; verify topology and publish reproducible pedestrian data products before browser integration."
+}
