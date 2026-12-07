@@ -1,0 +1,9 @@
+# CC001-ROAD-A05 — provisional admitted-partition routing seam
+
+This adapter does not replace VEDIC. A06 supplies the existing GridAtlas buildRoutingGraph and routeCandidate functions. Tests import the exact inherited GridAtlas revision 928be263157760b6e16e1f45460fe3739b09ceff. No copied solver, extra map, GPS, database or cache.
+
+A03/A04 handshake pending: the caller maps verified immutable partition receipts to {key,dataset,revision,state,verified,source:{nodes,ways,relations}}. 'empty' requires an explicit verified source with zero records. 'verified' is an upstream assertion, not independent hash verification by this adapter. Only ready/empty receipts for every required key are accepted. The caller determines necessary route planning coverage, not just the 10km interest circle; no global optimum is claimed. Missing/deferred/failed differs from no connection within admitted coverage. Complete original ways and relevant restriction member references are required; segment schema not supported until agreed. Keep original IDs as strings. Conflicts fail closed. One revision per graph.
+
+Resource authority remains A04. A06 must avoid admitting excessive decoded records, release graph references when obsolete, and manage active route geometry separately. This synchronous adapter builds an ephemeral stitched source and relies on the inherited compiler limits; its decoded memory overhead must be measured before real use. It does not fetch, verify bytes, choose tiles, route progressively, produce manoeuvres or publish data. The route result is the existing solver's edge chain and distance. A06 retains the existing manoeuvre/arrival adapter. Source data, real-road regression and browser integration remain pending. No production promotion.
+
+Run: check out GridAtlas at the pinned commit into inherited-gridatlas, then node --test integration/admitted-topology.test.mjs. Fixtures are controlled synthetic topology, not national coverage.

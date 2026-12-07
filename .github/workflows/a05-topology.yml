@@ -1,0 +1,136 @@
+name: A05 inherited topology seam
+on:
+  pull_request:
+  push:
+    branches: [engineering/cc001-a05-pedestrian-topology]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  topology:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/gridatlas
+          ref: 928be263157760b6e16e1f45460fe3739b09ceff
+          path: inherited-gridatlas
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/testcode
+          ref: 973ae87adbab348e70325ab35a51e7ff605a59f6
+          path: inherited-testcode
+          persist-credentials: false
+          sparse-checkout: |
+            sandbox/satnav-composed-public-walk/vendor/tools/satnav/regional
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/gridatlas
+          ref: d74e049e2b162f4363bf4284c7edafb50f48d5f5
+          path: inherited-guidance
+          persist-credentials: false
+      - run: node --test integration/admitted-topology.test.mjs integration/decoded-rows.test.mjs integration/compact-route.test.mjs integration/native-contract.test.mjs
+  archived-real-road:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/gridatlas
+          ref: 928be263157760b6e16e1f45460fe3739b09ceff
+          path: inherited-gridatlas
+          persist-credentials: false
+          sparse-checkout: |
+            tools/vedic
+            tools/satnav/vendor
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/testcode
+          ref: 973ae87adbab348e70325ab35a51e7ff605a59f6
+          path: inherited-testcode
+          persist-credentials: false
+          sparse-checkout: |
+            sandbox/satnav-composed-public-walk/vendor/tools/satnav/regional
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pyproj==3.7.0
+      - name: Retrieve exact historical Oxford topology without new acquisition
+        run: |
+          curl -fLsS --max-time 60 https://raw.githubusercontent.com/Ventusltd/neural-link-between-agents/62b7eac15510397c2f1e4f79da3981fe82de68a9/SESSIONS/2026-12-02-SATNAV-ORIENT-20/FIXTURES/vedic-e02-osm-oxford/contents/topology.json -o /tmp/oxford.json
+          echo '50372236298639e6f1d35c9059c755716614b5ddcfa4bd177837514e689ed7d6  /tmp/oxford.json' | sha256sum -c -
+          python integration/project-archived.py /tmp/oxford.json /tmp/oxford-projected.json
+      - name: Original endpoint real-road diagnostic
+        env:
+          OXFORD_SOURCE: /tmp/oxford.json
+          OXFORD_PROJECTED: /tmp/oxford-projected.json
+        run: node --test integration/oxford-real-road.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a05-oxford-diagnostic
+          path: oxford-diagnostic.json
+          if-no-files-found: warn
+      - name: Retain exact code-only reproduction bundle
+        if: always()
+        run: |
+          tar -czf a05-code-replay.tar.gz integration inherited-gridatlas/tools/vedic inherited-gridatlas/tools/satnav/vendor/9698781539e549deaa6ecaa4a2b34610c1f9fd29/vendor/grid-distance-maths/src inherited-testcode/sandbox/satnav-composed-public-walk/vendor/tools/satnav/regional/junction-instructions.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a05-code-replay
+          path: a05-code-replay.tar.gz
+          if-no-files-found: error
+  london-real-road:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/gridatlas
+          ref: 928be263157760b6e16e1f45460fe3739b09ceff
+          path: inherited-gridatlas
+          persist-credentials: false
+          sparse-checkout: |
+            tools/vedic
+            tools/satnav/vendor
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/testcode
+          ref: 973ae87adbab348e70325ab35a51e7ff605a59f6
+          path: inherited-testcode
+          persist-credentials: false
+          sparse-checkout: |
+            sandbox/satnav-composed-public-walk/vendor/tools/satnav/regional
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pyproj==3.7.0 duckdb==1.3.2
+      - name: Consume A03 immutable candidate with authorized read-only token
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/Ventusltd/roads-local/actions/artifacts/16112831727/zip > /tmp/london.zip
+          python integration/verify-london.py /tmp/london.zip /tmp/london-candidate --read-parquet
+      - name: Real London topology and diagnostic route
+        env:
+          LONDON_CANDIDATE: /tmp/london-candidate
+          REQUIRE_PARQUET: '1'
+        run: node --test integration/london-real-road.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a05-london-diagnostic
+          path: london-diagnostic.json
+          if-no-files-found: warn
